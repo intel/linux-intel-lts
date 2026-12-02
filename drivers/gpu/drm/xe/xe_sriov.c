@@ -170,5 +170,8 @@ int xe_sriov_init_late(struct xe_device *xe)
 	if (IS_SRIOV_VF(xe))
 		return xe_sriov_vf_init_late(xe);
 
+	if (IS_SRIOV_PF(xe))
+		return xe_sriov_pf_sysfs_init(xe);
+
 	return 0;
 }
