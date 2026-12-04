@@ -144,35 +144,57 @@ u64 perf_simd_reg_value(struct pt_regs *regs, int idx,
 	return 0;
 }
 
-int perf_simd_reg_validate(u16 vec_qwords, u64 vec_mask_intr,
-			   u64 vec_mask_user, u16 pred_qwords,
-			   u32 pred_mask_intr, u32 pred_mask_user)
+int perf_simd_reg_validate(u16 vec_qwords, u64 vec_mask,
+			   u16 pred_qwords, u32 pred_mask)
 {
-	if (!pred_qwords) {
-		if (vec_qwords || vec_mask_intr || vec_mask_user ||
-		    pred_mask_intr || pred_mask_user)
+	unsigned long mask;
+	u64 size;
+
+	if (!vec_qwords && !pred_qwords) {
+		if (vec_mask || pred_mask)
 			return -EINVAL;
-		return 0;
 	}
 
-	if (!vec_qwords) {
-		if (vec_mask_intr || vec_mask_user)
-			return -EINVAL;
-	} else {
+	if (vec_qwords) {
 		if (vec_qwords != PERF_X86_XMM_QWORDS &&
 		    vec_qwords != PERF_X86_YMM_QWORDS &&
 		    vec_qwords != PERF_X86_ZMM_QWORDS)
 			return -EINVAL;
-		if ((!vec_mask_intr && !vec_mask_user) ||
-		    (vec_mask_intr & ~PERF_X86_SIMD_VEC_MASK) ||
-		    (vec_mask_user & ~PERF_X86_SIMD_VEC_MASK))
+		if (vec_mask & ~PERF_X86_SIMD_VEC_MASK)
+			return -EINVAL;
+		/* Only full-register sampling is allowed. */
+		mask = vec_mask;
+		if (vec_qwords == PERF_X86_XMM_QWORDS && mask &&
+		    !bitmap_full(&mask, PERF_X86_SIMD_XMM_REGS))
+			return -EINVAL;
+		if (vec_qwords == PERF_X86_YMM_QWORDS && mask &&
+		    !bitmap_full(&mask, PERF_X86_SIMD_YMM_REGS))
+			return -EINVAL;
+		if (vec_qwords == PERF_X86_ZMM_QWORDS && mask &&
+		    !bitmap_full(&mask, PERF_X86_SIMD_ZMM_REGS))
 			return -EINVAL;
 	}
 
-	if (pred_qwords != PERF_X86_OPMASK_QWORDS)
-		return -EINVAL;
-	if ((pred_mask_intr & ~PERF_X86_SIMD_PRED_MASK) ||
-	    (pred_mask_user & ~PERF_X86_SIMD_PRED_MASK))
+	if (pred_qwords) {
+		if (pred_qwords != PERF_X86_OPMASK_QWORDS)
+			return -EINVAL;
+		if (pred_mask & ~PERF_X86_SIMD_PRED_MASK)
+			return -EINVAL;
+		/* Only full-register sampling is allowed. */
+		mask = pred_mask;
+		if (pred_qwords == PERF_X86_OPMASK_QWORDS && mask &&
+		    !bitmap_full(&mask, PERF_X86_SIMD_OPMASK_REGS))
+			return -EINVAL;
+	}
+
+	size = sizeof(u64) * 4;
+	size += (hweight64(vec_mask) * vec_qwords +
+		 hweight32(pred_mask) * pred_qwords) * sizeof(u64);
+	/*
+	 * INTR_REGS and USR_REGS could be sampled simultaneously,
+	 * so roughly restrict the size to half of U16_MAX.
+	 */
+	if (size >= U16_MAX / 2)
 		return -EINVAL;
 
 	return 0;

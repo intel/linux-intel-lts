@@ -561,12 +561,10 @@ struct perf_event_attr {
 	 * sample_simd_regs_enabled == 0 indicates no SIMD/PRED registers
 	 * are sampled.
 	 */
-	union {
-		__u16 sample_simd_regs_enabled;
-		__u16 sample_simd_pred_reg_qwords;
-	};
+	__u16	sample_simd_regs_enabled;
+	__u16	sample_simd_pred_reg_qwords;
 	__u16	sample_simd_vec_reg_qwords;
-	__u32	__reserved_4;
+	__u16	__reserved_4;
 
 	__u32	sample_simd_pred_reg_intr;
 	__u32	sample_simd_pred_reg_user;
