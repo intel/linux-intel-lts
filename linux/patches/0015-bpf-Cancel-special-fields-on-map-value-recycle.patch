@@ -1,7 +1,7 @@
-From d903c3533098b82712b256b02f8947a813ec028e Mon Sep 17 00:00:00 2001
+From 61e637a39008de0dd180b5009149005383556670 Mon Sep 17 00:00:00 2001
 From: Justin Suess <utilityemal77@gmail.com>
 Date: Tue, 9 Jun 2026 22:25:44 +0200
-Subject: [PATCH 15/20] bpf: Cancel special fields on map value recycle
+Subject: [PATCH] bpf: Cancel special fields on map value recycle
 
 Map update and delete paths currently call bpf_obj_free_fields() when a
 value is being replaced or recycled. That makes field destruction depend
@@ -40,10 +40,16 @@ Signed-off-by: Kumar Kartikeya Dwivedi <memxor@gmail.com>
 Link: https://lore.kernel.org/r/20260609202548.3571690-3-memxor@gmail.com
 Signed-off-by: Alexei Starovoitov <ast@kernel.org>
 (cherry picked from commit a3a81d247651218e47153f2d2afd7aee236726fd)
+[ kernel-lts-cve refresh for v6.18.66: Resolve conflict in
+  htab_map_update_elem() with stable 00ea598142f5b ("bpf: Don't hand out
+  a linked element as extra element"). That backport now puts l_old into
+  htab->extra_elems only after unlinking it and used check_and_free_fields()
+  since the cancel helper did not exist yet; keep its WRITE_ONCE() slot
+  handoff and call check_and_cancel_fields() before it, as upstream does. ]
 ---
  include/linux/bpf.h                           |  1 +
  kernel/bpf/arraymap.c                         |  6 +-
- kernel/bpf/hashtab.c                          | 30 ++++----
+ kernel/bpf/hashtab.c                          | 28 ++++---
  kernel/bpf/syscall.c                          |  5 ++
  .../selftests/bpf/prog_tests/htab_update.c    | 54 +++++++++++++
  .../selftests/bpf/prog_tests/linked_list.c    | 33 ++++----
@@ -52,13 +58,13 @@ Signed-off-by: Alexei Starovoitov <ast@kernel.org>
  .../testing/selftests/bpf/progs/htab_update.c | 12 +++
  .../testing/selftests/bpf/progs/linked_list.c | 71 +++++++++++++++++
  .../selftests/bpf/progs/refcounted_kptr.c     | 77 +++++++++++++++++++
- 11 files changed, 318 insertions(+), 41 deletions(-)
+ 11 files changed, 317 insertions(+), 40 deletions(-)
 
 diff --git a/include/linux/bpf.h b/include/linux/bpf.h
-index 207cd9f1d6195..c93b0e8976ca5 100644
+index eb48d08845e68..e014fc77c7a01 100644
 --- a/include/linux/bpf.h
 +++ b/include/linux/bpf.h
-@@ -2439,6 +2439,7 @@ bool btf_record_equal(const struct btf_record *rec_a, const struct btf_record *r
+@@ -2451,6 +2451,7 @@ bool btf_record_equal(const struct btf_record *rec_a, const struct btf_record *r
  void bpf_obj_free_timer(const struct btf_record *rec, void *obj);
  void bpf_obj_free_workqueue(const struct btf_record *rec, void *obj);
  void bpf_obj_free_task_work(const struct btf_record *rec, void *obj);
@@ -67,7 +73,7 @@ index 207cd9f1d6195..c93b0e8976ca5 100644
  void __bpf_obj_drop_impl(void *p, const struct btf_record *rec, bool percpu);
  
 diff --git a/kernel/bpf/arraymap.c b/kernel/bpf/arraymap.c
-index aca7a2d65642a..c6997a81df2cb 100644
+index 0c0aafac5762a..98f9f648c4c61 100644
 --- a/kernel/bpf/arraymap.c
 +++ b/kernel/bpf/arraymap.c
 @@ -380,7 +380,7 @@ static long array_map_update_elem(struct bpf_map *map, void *key, void *value,
@@ -98,7 +104,7 @@ index aca7a2d65642a..c6997a81df2cb 100644
  	}
  	rcu_read_unlock();
 diff --git a/kernel/bpf/hashtab.c b/kernel/bpf/hashtab.c
-index dd2ce033902d3..88e0fea012dda 100644
+index 1c5cadc301349..2f5ef8b6066bf 100644
 --- a/kernel/bpf/hashtab.c
 +++ b/kernel/bpf/hashtab.c
 @@ -246,6 +246,10 @@ static void htab_free_prealloced_fields(struct bpf_htab *htab)
@@ -112,7 +118,7 @@ index dd2ce033902d3..88e0fea012dda 100644
  	if (htab_has_extra_elems(htab))
  		num_entries += num_possible_cpus();
  	for (i = 0; i < num_entries; i++) {
-@@ -854,8 +858,8 @@ static int htab_lru_map_gen_lookup(struct bpf_map *map,
+@@ -843,8 +847,8 @@ static int htab_lru_map_gen_lookup(struct bpf_map *map,
  	return insn - insn_buf;
  }
  
@@ -123,7 +129,7 @@ index dd2ce033902d3..88e0fea012dda 100644
  {
  	if (IS_ERR_OR_NULL(htab->map.record))
  		return;
-@@ -865,11 +869,11 @@ static void check_and_free_fields(struct bpf_htab *htab,
+@@ -854,11 +858,11 @@ static void check_and_free_fields(struct bpf_htab *htab,
  		int cpu;
  
  		for_each_possible_cpu(cpu)
@@ -137,7 +143,7 @@ index dd2ce033902d3..88e0fea012dda 100644
  	}
  }
  
-@@ -904,7 +908,7 @@ static bool htab_lru_map_delete_node(void *arg, struct bpf_lru_node *node)
+@@ -893,7 +897,7 @@ static bool htab_lru_map_delete_node(void *arg, struct bpf_lru_node *node)
  	htab_unlock_bucket(b, flags);
  
  	if (l == tgt_l)
@@ -146,7 +152,7 @@ index dd2ce033902d3..88e0fea012dda 100644
  	return l == tgt_l;
  }
  
-@@ -969,7 +973,7 @@ static int htab_map_get_next_key(struct bpf_map *map, void *key, void *next_key)
+@@ -958,7 +962,7 @@ static int htab_map_get_next_key(struct bpf_map *map, void *key, void *next_key)
  
  static void htab_elem_free(struct bpf_htab *htab, struct htab_elem *l)
  {
@@ -155,7 +161,7 @@ index dd2ce033902d3..88e0fea012dda 100644
  
  	if (htab->map.map_type == BPF_MAP_TYPE_PERCPU_HASH)
  		bpf_mem_cache_free(&htab->pcpu_ma, l->ptr_to_pptr);
-@@ -1022,7 +1026,7 @@ static void free_htab_elem(struct bpf_htab *htab, struct htab_elem *l)
+@@ -1014,7 +1018,7 @@ static void free_htab_elem(struct bpf_htab *htab, struct htab_elem *l)
  
  	if (htab_is_prealloc(htab)) {
  		bpf_map_dec_elem_count(&htab->map);
@@ -164,7 +170,7 @@ index dd2ce033902d3..88e0fea012dda 100644
  		pcpu_freelist_push(&htab->freelist, &l->fnode);
  	} else {
  		dec_elem_count(htab);
-@@ -1039,7 +1043,7 @@ static void pcpu_copy_value(struct bpf_htab *htab, void __percpu *pptr,
+@@ -1031,7 +1035,7 @@ static void pcpu_copy_value(struct bpf_htab *htab, void __percpu *pptr,
  		/* copy true value_size bytes */
  		ptr = this_cpu_ptr(pptr);
  		copy_map_value(&htab->map, ptr, value);
@@ -173,7 +179,7 @@ index dd2ce033902d3..88e0fea012dda 100644
  	} else {
  		u32 size = round_up(htab->map.value_size, 8);
  		int off = 0, cpu;
-@@ -1047,7 +1051,7 @@ static void pcpu_copy_value(struct bpf_htab *htab, void __percpu *pptr,
+@@ -1039,7 +1043,7 @@ static void pcpu_copy_value(struct bpf_htab *htab, void __percpu *pptr,
  		for_each_possible_cpu(cpu) {
  			ptr = per_cpu_ptr(pptr, cpu);
  			copy_map_value_long(&htab->map, ptr, value + off);
@@ -183,21 +189,20 @@ index dd2ce033902d3..88e0fea012dda 100644
  		}
  	}
 @@ -1260,11 +1264,11 @@ static long htab_map_update_elem(struct bpf_map *map, void *key, void *value,
- 	if (l_old) {
- 		hlist_nulls_del_rcu(&l_old->hash_node);
  
--		/* l_old has already been stashed in htab->extra_elems, free
--		 * its special fields before it is available for reuse.
-+		/* l_old has already been stashed in htab->extra_elems, cancel
-+		 * its reusable special fields before it is available for reuse.
+ 		/*
+ 		 * l_old replaces the extra element that alloc_htab_elem() took.
+-		 * Free its special fields first: once it is in the
++		 * Cancel its reusable special fields first: once it is in the
+ 		 * slot, the next update on this cpu can reuse it.
  		 */
- 		if (htab_is_prealloc(htab))
+ 		if (htab_is_prealloc(htab)) {
 -			check_and_free_fields(htab, l_old);
 +			check_and_cancel_fields(htab, l_old);
+ 			WRITE_ONCE(*this_cpu_ptr(htab->extra_elems), l_old);
+ 		}
  	}
- 	htab_unlock_bucket(b, flags);
- 	if (l_old && !htab_is_prealloc(htab))
-@@ -1277,7 +1281,7 @@ static long htab_map_update_elem(struct bpf_map *map, void *key, void *value,
+@@ -1279,7 +1283,7 @@ static long htab_map_update_elem(struct bpf_map *map, void *key, void *value,
  
  static void htab_lru_push_free(struct bpf_htab *htab, struct htab_elem *elem)
  {
@@ -207,7 +212,7 @@ index dd2ce033902d3..88e0fea012dda 100644
  	bpf_lru_push_free(&htab->lru, &elem->lru_node);
  }
 diff --git a/kernel/bpf/syscall.c b/kernel/bpf/syscall.c
-index 1aa7db2ea21b0..3c86b1a42d367 100644
+index 2f2fae8a18579..1e9f2d2c0b6a7 100644
 --- a/kernel/bpf/syscall.c
 +++ b/kernel/bpf/syscall.c
 @@ -809,6 +809,11 @@ void bpf_obj_free_task_work(const struct btf_record *rec, void *obj)
@@ -729,5 +734,5 @@ index 893a4fdb4b6e9..31de45a0a8acb 100644
 +}
  char _license[] SEC("license") = "GPL";
 -- 
-2.34.1
+2.43.0
 

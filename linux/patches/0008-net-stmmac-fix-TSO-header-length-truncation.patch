@@ -1,7 +1,7 @@
-From 8744e3d9c969ad35d8d40a0e06536fca97e42e06 Mon Sep 17 00:00:00 2001
+From d6d3fd20008c63ff61103a9dff67ff22240c91f4 Mon Sep 17 00:00:00 2001
 From: Lorenzo Bianconi <lorenzo.bianconi@oss.qualcomm.com>
 Date: Fri, 11 Sep 2026 11:20:15 +0200
-Subject: [PATCH 8/9] net: stmmac: fix TSO header length truncation
+Subject: [PATCH] net: stmmac: fix TSO header length truncation
 
 stmmac_tso_xmit() stores the protocol header length returned by
 stmmac_tso_header_size() in a u8. stmmac_tso_valid_packet() admits
@@ -24,15 +24,19 @@ Link: https://patch.msgid.link/20260911-stmmac-fix-header-length-v1-1-8fc1033343
 Signed-off-by: Jakub Kicinski <kuba@kernel.org>
 (cherry picked from commit 15989abd74f16f44bf953d056b95f1d2fda9b0cd)
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+[ kernel-lts-cve refresh for v6.18.66: Resolve declaration context
+  conflict with stable adb6aba011b9a ("net: stmmac: fix TX coalesce race
+  and div-by-zero in XDP/legacy path"), which added tx_coal to the u32
+  declarations. ]
 ---
  drivers/net/ethernet/stmicro/stmmac/stmmac_main.c | 6 +++---
  1 file changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c b/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
-index 15570aeb92214..365d149989aae 100644
+index 0cef2c7f20c5c..c345249b3c4dd 100644
 --- a/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
 +++ b/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
-@@ -4296,16 +4296,16 @@ static int stmmac_tso_get_num_desc(struct stmmac_tx_queue *tx_q,
+@@ -4305,16 +4305,16 @@ static int stmmac_tso_get_num_desc(struct stmmac_tx_queue *tx_q,
   */
  static netdev_tx_t stmmac_tso_xmit(struct sk_buff *skb, struct net_device *dev)
  {
@@ -41,9 +45,9 @@ index 15570aeb92214..365d149989aae 100644
  	struct stmmac_priv *priv = netdev_priv(dev);
 -	unsigned int first_entry, entry, tx_packets;
  	struct stmmac_txq_stats *txq_stats;
+ 	u32 tx_coal, pay_len, mss, queue;
  	int i, first_tx, nfrags, ndesc;
  	struct stmmac_tx_queue *tx_q;
- 	u32 pay_len, mss, queue;
 -	u8 proto_hdr_len, hdr;
  	dma_addr_t des;
  	bool set_ic;
@@ -51,7 +55,7 @@ index 15570aeb92214..365d149989aae 100644
  
  	/* Always insert VLAN tag to SKB payload for TSO frames.
  	 *
-@@ -4366,7 +4366,7 @@ static netdev_tx_t stmmac_tso_xmit(struct sk_buff *skb, struct net_device *dev)
+@@ -4375,7 +4375,7 @@ static netdev_tx_t stmmac_tso_xmit(struct sk_buff *skb, struct net_device *dev)
  	}
  
  	if (netif_msg_tx_queued(priv)) {
@@ -60,3 +64,6 @@ index 15570aeb92214..365d149989aae 100644
  			__func__, hdr, proto_hdr_len, pay_len, mss);
  		pr_info("\tskb->len %d, skb->data_len %d\n", skb->len,
  			skb->data_len);
+-- 
+2.43.0
+

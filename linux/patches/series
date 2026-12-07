@@ -15,9 +15,6 @@
 #CVE-2026-46017
 0005-mm-fix-deferred-split-queue-races-during-migration.patch
 
-#CVE-2026-53024
-0012-greybus-raw-fix-use-after-free-if-write-is-called-af.patch
-
 #CVE-2026-53027
 0014-fs-ntfs3-fix-missing-run-load-for-vcn0-in-attr_data_.patch
 
@@ -59,9 +56,6 @@
 #CVE-2026-98115
 0040-ksmbd-safely-drain-sessions-during-logoff.patch
 
-#CVE-2026-90237
-0055-netfilter-nft_ct-defer-expectation-creation-to-confi.patch
-
 #CVE-2026-90321
 0056-ocfs2-validate-inline-xattr-size-and-entry-count-in-.patch
 0057-ocfs2-validate-inline-xattr-header-before-ibody-look.patch
@@ -88,9 +82,6 @@
 # NOTE: the CVE-2026-93099 fix (0087) is in v6.18.58 stable; 0086 kept (independent upstream fix, applies cleanly)
 0086-x86-resctrl-Ensure-domain-fully-initialized-before-p.patch
 
-#CVE-2026-100072
-0091-ACPI-platform-Use-acpi_bus_get_primary_device.patch
-
 #CVE-2026-100073
 0092-ext4-fix-transaction-overflow-during-writeback.patch
 
@@ -114,14 +105,8 @@
 #CVE-2026-98376
 0001-bpf-Use-array_map_meta_equal-for-percpu-array-inner-.patch
 
-#CVE-2026-98364
-0002-xfrm-hold-net_device-reference-under-RCU-in-bundle-c.patch
-
 #CVE-2026-98355
 0003-RDMA-rtrs-guard-against-null-kobj-name.patch
-
-#CVE-2026-98285
-0004-net-bridge-vlan-fix-bugs-caused-by-switchdev-deletio.patch
 
 #CVE-2026-98338
 0005-wifi-cfg80211-ibss-ref-BSS-entry-for-joined-event.patch
@@ -202,9 +187,3 @@
 
 #CVE-2026-98869
 0002-bpf-Infer-zext_dst-based-on-static-register-liveness.patch
-
-#CVE-2026-80580
-0001-fbdev-bound-mode-sysfs-output-to-the-sysfs-buffer.patch
-
-#CVE-2026-80579
-0002-fbdev-clear-fb_info-mode-before-deleting-a-videomode.patch
