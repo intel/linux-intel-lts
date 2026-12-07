@@ -42,6 +42,12 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
 Signed-off-by: Sasha Levin <sashal@kernel.org>
 (cherry picked from commit c68f4157463448a76893223e117170be8374d773)
 
+[ kernel-lts-cve series refresh for v6.18.66: Rebased onto stable
+  58fb1e2a33ea "net: iterate online nodes in skb_defer_free_flush()"
+  (upstream 56fbbb662795, applied upstream after this fix), which changed
+  the loop to for_each_online_node(). Context only; matches the mainline
+  end state of skb_defer_free_flush(). ]
+
 Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 ---
  net/core/dev.c    | 46 +++++++++++++++++++++++++++++++++++-----------
@@ -94,7 +100,7 @@ index da6893ff579b6..06baf587d0c5e 100644
  	struct skb_defer_node *sdn;
  	int node;
  
- 	for_each_node(node) {
+ 	for_each_online_node(node) {
  		sdn = this_cpu_ptr(net_hotdata.skb_defer_nodes) + node;
 -
 -		if (llist_empty(&sdn->defer_list))
